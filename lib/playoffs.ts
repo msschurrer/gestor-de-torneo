@@ -1,3 +1,4 @@
+import {officialScore} from './match-claims';
 import type {Tournament,Match} from './types';
 import {standings,stableId,pairings} from './engine';
 export const stageName=(size:number)=>({2:'Final',4:'Semifinales',8:'Cuartos de final',16:'Octavos de final',32:'Dieciseisavos'}[size]||'Eliminatorias');
@@ -10,7 +11,7 @@ export function playoffSeeds(t:Tournament){const cfg=t.settings.playoffs;if(!cfg
  return Array.from({length:quota},(_,rank)=>Array.from({length:t.settings.groups},(_,g)=>({id:rows.filter(r=>r.group===g)[rank].id,label:`${rank+1}° Zona ${String.fromCharCode(65+g)}`}))).flat();
 }
 export function bracketOrder(size:number):number[]{let order=[1,2];for(let n=4;n<=size;n*=2)order=order.flatMap(i=>[i,n+1-i]);return order;}
-export function matchWinner(m:Match){if(m.status!=='finished'||m.homeScore===null||m.awayScore===null)return null;return m.homeScore>m.awayScore?m.home:m.awayScore>m.homeScore?m.away:m.kind==='playoff'&&m.homePenalties!=null&&m.awayPenalties!=null?(m.homePenalties>m.awayPenalties?m.home:m.awayPenalties>m.homePenalties?m.away:null):null;}
+export function matchWinner(m:Match){if(officialScore(m).awarded)return m.claim!.claimantId;if(m.status!=='finished'||m.homeScore===null||m.awayScore===null)return null;return m.homeScore>m.awayScore?m.home:m.awayScore>m.homeScore?m.away:m.kind==='playoff'&&m.homePenalties!=null&&m.awayPenalties!=null?(m.homePenalties>m.awayPenalties?m.home:m.awayPenalties>m.homePenalties?m.away:null):null;}
 export function nextPlayoffMatches(t:Tournament):Match[]{const cfg=t.settings.playoffs;if(!cfg?.enabled)throw Error('Activá las eliminatorias en Configuración.');if(!leagueComplete(t))throw Error('Completá y publicá los resultados de la fase inicial para definir los clasificados.');const existing=t.matches.filter(m=>m.kind==='playoff');let participants:string[],stage=0;
  if(!existing.length){const seeds=playoffSeeds(t);participants=bracketOrder(cfg.size).map(n=>seeds[n-1].id);}
  else{stage=Math.max(...existing.map(m=>m.playoffStage??0))+1;const prev=existing.filter(m=>m.playoffStage===stage-1);if(prev.length===1)throw Error('La final ya está generada.');participants=prev.map(m=>{const winner=matchWinner(m);if(!winner||!m.published)throw Error('Completá y publicá la instancia anterior. En caso de empate, completá la definición por penales.');return winner;});}

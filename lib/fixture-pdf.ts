@@ -1,3 +1,4 @@
+import {officialScore} from './match-claims';
 import {PDFDocument,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import type {Tournament} from './types';
 import {roundLabel} from './playoffs';
@@ -29,7 +30,8 @@ export async function createFixturePdf(t:Tournament):Promise<Uint8Array>{
    const instant=calendar?new Date(calendar+'T12:00:00-03:00'):new Date(matches.find(m=>m.startsAt)?.startsAt||'');
    const heading=wrap(`${roundLabel(t,round)} | ${Number.isNaN(+instant)?'Día a confirmar':dateFormat.format(instant)}`,colWidth-10,size+1,bold);
    const rows=matches.map(m=>{
-    const d=new Date(m.startsAt),score=m.status==='finished'?`${m.homeScore??'-'}-${m.awayScore??'-'}`:'vs';
+    const official=officialScore(m);
+    const d=new Date(m.startsAt),score=m.status==='finished'?`${official.homeScore??'-'}-${official.awayScore??'-'}`:'vs';
     const penalties=m.status==='finished'&&m.homePenalties!=null&&m.awayPenalties!=null?` (pen. ${m.homePenalties}-${m.awayPenalties})`:'';
     const values=[Number.isNaN(+d)?'--:--':timeFormat.format(d),m.kind==='playoff'?'Cruce':zone(m.group),`${teams.get(m.home)||'Equipo'} ${score} ${teams.get(m.away)||'Equipo'}${penalties}`,m.pitch||'A confirmar'];
     const cells=values.map((v,i)=>wrap(v,widths[i]-6,size));return {cells,height:Math.max(...cells.map(c=>c.length))*size*1.25+6};
