@@ -43,3 +43,16 @@ test('exports accepted and rejected resolutions, and blocks pending claims',asyn
  }
  await assert.rejects(createMatchClaimPdf(t,{...m,claim:{...claim,decision:'pending'}}),/Guardá la resolución/);
 });
+
+test('long claim and resolution texts survive validation and PDF pagination',async()=>{
+ const t=demoTournament(),m=t.matches[0];
+ const reason='La comisión recibió el informe del partido. '.repeat(100).trim();
+ const resolution='Se revisó la documentación y se confirmó el resultado oficial. '.repeat(100).trim();
+ t.matches=[{...m,status:'finished',homeScore:5,awayScore:4,claim:{claimantId:m.away,reason,resolution,decision:'accepted'}}];
+ const saved=tournamentSchema.parse(t);
+ assert.equal(saved.matches[0].claim?.reason,reason);
+ assert.equal(saved.matches[0].claim?.resolution,resolution);
+ const {createMatchClaimPdf}=await import('../lib/match-claim-pdf');
+ const {PDFDocument}=await import('pdf-lib');
+ assert((await PDFDocument.load(await createMatchClaimPdf(saved,saved.matches[0]))).getPageCount()>1);
+});

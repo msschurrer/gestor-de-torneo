@@ -29,9 +29,9 @@ export default function MatchClaimEditor({t,match,savedMatch,onChange}:{t:Tourna
    <div className="form-grid">
     <label>Equipo reclamante<select value={claim.claimantId} onChange={event=>onChange({...claim,claimantId:event.target.value,playerId:undefined})}>{teams.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
     <label>Jugador observado<select value={claim.playerId??''} onChange={event=>onChange({...claim,playerId:event.target.value||undefined})}><option value="">Sin identificar</option>{opponent?.players.map(player=><option key={player.id} value={player.id}>{player.name}</option>)}</select></label>
-    <label className="span-2">Motivo del reclamo<textarea maxLength={300} rows={2} value={claim.reason} onChange={event=>onChange({...claim,reason:event.target.value})}/></label>
+    <label className="span-2">Motivo del reclamo<textarea rows={2} value={claim.reason} onChange={event=>onChange({...claim,reason:event.target.value})}/></label>
     <label>Decisión<select value={claim.decision} onChange={event=>onChange({...claim,decision:event.target.value as MatchClaim['decision']})}><option value="pending">Pendiente</option><option value="accepted">Aceptar · resultado 3–0</option><option value="rejected">Rechazar</option></select></label>
-    {claim.decision!=='pending'&&<label>Fundamento de la resolución<textarea maxLength={300} rows={2} value={claim.resolution??''} onChange={event=>onChange({...claim,resolution:event.target.value})}/></label>}
+    {claim.decision!=='pending'&&<label>Fundamento de la resolución<textarea rows={2} value={claim.resolution??''} onChange={event=>onChange({...claim,resolution:event.target.value})}/></label>}
    </div>
    {closed&&unchanged&&<button type="button" className="button secondary" disabled={busy} onClick={download}><Download size={16}/>{busy?'Generando PDF…':'Descargar reclamo y resolución en PDF'}</button>}
    {claim.decision!=='pending'&&(!closed||!unchanged)&&<p className="muted">Guardá la información del partido para habilitar la descarga del PDF.</p>}
