@@ -1,8 +1,25 @@
+import {useState} from 'react';
+import {Download} from 'lucide-react';
+import {downloadPdf} from '../lib/download-pdf';
 import type {Match,Tournament} from '../lib/types';
 import type {MatchClaim} from '../lib/match-claims';
 
-export default function MatchClaimEditor({t,match,onChange}:{t:Tournament;match:Match;onChange:(claim:MatchClaim)=>void}){
+export default function MatchClaimEditor({t,match,savedMatch,onChange}:{t:Tournament;match:Match;savedMatch?:Match;onChange:(claim:MatchClaim)=>void}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const claim=match.claim;
+ const savedClaim=savedMatch?.claim;
+ const closed=!!savedClaim?.resolution?.trim()&&savedClaim.decision!=='pending';
+ const unchanged=JSON.stringify(claim)===JSON.stringify(savedClaim);
+ async function download(){
+  if(!savedMatch||!closed||!unchanged)return;
+  setBusy(true);
+  setError('');
+  try{
+   const {createMatchClaimPdf}=await import('../lib/match-claim-pdf');
+   downloadPdf(await createMatchClaimPdf(t,savedMatch),`reclamo-${t.slug}-fecha-${savedMatch.round}-${savedMatch.id.slice(0,8)}.pdf`);
+  }catch(err){setError(err instanceof Error?err.message:'No pudimos generar el PDF.');}
+  finally{setBusy(false);}
+ }
  const teams=t.entrants.filter(team=>[match.home,match.away].includes(team.id));
  const opponent=teams.find(team=>team.id!==claim?.claimantId);
  return <details className="panel form-panel">
@@ -16,6 +33,9 @@ export default function MatchClaimEditor({t,match,onChange}:{t:Tournament;match:
     <label>Decisión<select value={claim.decision} onChange={event=>onChange({...claim,decision:event.target.value as MatchClaim['decision']})}><option value="pending">Pendiente</option><option value="accepted">Aceptar · resultado 3–0</option><option value="rejected">Rechazar</option></select></label>
     {claim.decision!=='pending'&&<label>Fundamento de la resolución<textarea maxLength={300} rows={2} value={claim.resolution??''} onChange={event=>onChange({...claim,resolution:event.target.value})}/></label>}
    </div>
+   {closed&&unchanged&&<button type="button" className="button secondary" disabled={busy} onClick={download}><Download size={16}/>{busy?'Generando PDF…':'Descargar reclamo y resolución en PDF'}</button>}
+   {claim.decision!=='pending'&&(!closed||!unchanged)&&<p className="muted">Guardá la información del partido para habilitar la descarga del PDF.</p>}
+   {error&&<p role="alert" className="error">{error}</p>}
    {t.visibility!=='private'&&<p className="muted">Los datos del reclamo se guardan con el partido público. Usá solo información deportiva.</p>}
   </>}
  </details>;
