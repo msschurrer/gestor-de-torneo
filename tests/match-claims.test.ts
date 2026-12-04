@@ -29,3 +29,17 @@ test('an accepted away-team claim replaces the league result while preserving pl
  assert.equal(officialScore({...result,claim:{...result.claim!,decision:'rejected'}}).homeScore,5);
  assert.equal(tournamentSchema.safeParse({...saved,matches:[{...result,claim:{...result.claim!,resolution:''}}]}).success,false);
 });
+
+test('exports accepted and rejected resolutions, and blocks pending claims',async()=>{
+ const t=demoTournament();
+ const m={...t.matches[0],status:'finished' as const,homeScore:1,awayScore:0};
+ const claim={claimantId:m.away,reason:'Participación indebida del delegado',resolution:'Se verificó el informe arbitral'};
+ const {createMatchClaimPdf}=await import('../lib/match-claim-pdf');
+ const {PDFDocument}=await import('pdf-lib');
+ for(const decision of ['accepted','rejected'] as const){
+  const pdf=await PDFDocument.load(await createMatchClaimPdf(t,{...m,claim:{...claim,decision}}));
+  assert.match(pdf.getTitle()!,/Reclamo y resolución/);
+  assert.equal(pdf.getPageCount(),1);
+ }
+ await assert.rejects(createMatchClaimPdf(t,{...m,claim:{...claim,decision:'pending'}}),/Guardá la resolución/);
+});
