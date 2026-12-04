@@ -20,7 +20,7 @@ test('disciplinary PDFs distinguish matchday cards, continuing sanctions and tou
   kind:'redeemable',reason:'Expulsión por roja directa',startRound:2,games:2,servedRounds:[],
   amount:100,paid:true,paidAfterRound:3,cancelled:false
  };
- t.sanctions = [suspension];
+ t.sanctions = [suspension, {...suspension,id:'cancelled',cancelled:true}];
  assert.equal(sanctionsReport(t,1).cards[0].red,1);
  assert.equal(sanctionsReport(t,1).resolutions.length,1);
  assert.equal(sanctionsReport(t,3).cards.length,0);

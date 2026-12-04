@@ -36,6 +36,7 @@ export function disciplinaryTable(tournament: Tournament, includePendingMatches 
  const cards = new Map<string,{yellow:number;red:number;secondYellow:number;expulsions:{id:string;round:number;type:'red'|'second_yellow'}[]}>();
  const sanctions = new Map<string,Sanction[]>();
  for (const sanction of tournament.sanctions ?? []) {
+  if (sanction.cancelled) continue;
   const key = sanction.teamId+':'+sanction.playerId;
   const rows = sanctions.get(key) ?? [];
   rows.push(sanction);
