@@ -5,7 +5,7 @@ import type {Tournament} from './types';
 export function sanctionsReport(t: Tournament, round?: number) {
  const matches = t.matches.filter(match => round === undefined || match.round === round);
  const cards = disciplinaryTable({...t, matches}, true).filter(row => row.yellow || row.red || row.secondYellow);
- const resolutions = (t.sanctions ?? []).map(s => withCompletedRounds(t, s)).filter(s => {
+ const resolutions = (t.sanctions ?? []).filter(s => !s.cancelled).map(s => withCompletedRounds(t, s)).filter(s => {
   if (round === undefined || s.startRound === round) return true;
   const state = sanctionState(s, round);
   return state.startsWith('Suspendido') || state.startsWith('Inhabilitado') || state === 'Expulsado del torneo' ||
