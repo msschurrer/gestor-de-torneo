@@ -1,3 +1,4 @@
+import {prepareTournamentSave} from '../lib/tournament-sync';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {tournamentSchema} from '../lib/validation';
@@ -12,4 +13,13 @@ test('un pago rechazado identifica el importe de la multa',()=>{
  const result=tournamentSchema.safeParse(t);
  if(result.success)throw Error('Se esperaba un rechazo del importe');
  assert.match(formatValidationError(result.error)!,/importe de la multa/);
+});
+
+test('un borrador con cero fechas de suspensión se guarda con el valor que mostraba la interfaz',()=>{
+ const t=demoTournament();
+ t.settings.yellowBanGames=0;
+ const saved=prepareTournamentSave(t);
+ assert.equal(saved.settings.yellowBanGames,1);
+ assert.equal(t.settings.yellowBanGames,0);
+ assert.equal(tournamentSchema.safeParse(saved).success,true);
 });
