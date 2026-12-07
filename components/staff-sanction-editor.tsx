@@ -1,9 +1,10 @@
+import StaffSanctionPdfButton from './staff-sanction-pdf-button';
 import {useState} from 'react';
 import {sanctionKinds,sanctionPersonLabel,staffRoleLabel} from '../lib/sanctions';
 import {uid,type Match,type Sanction,type Tournament} from '../lib/types';
 
-export default function StaffSanctionEditor({t,match,busy,onSave}:{
- t:Tournament;match:Match;busy:boolean;onSave:(sanction:Sanction)=>Promise<void>;
+export default function StaffSanctionEditor({t,savedTournament,match,busy,onSave}:{
+ t:Tournament;savedTournament?:Tournament|null;match:Match;busy:boolean;onSave:(sanction:Sanction)=>Promise<void>;
 }){
  const [memberId,setMemberId]=useState('');
  const [kind,setKind]=useState<Sanction['kind']>('games');
@@ -22,7 +23,7 @@ export default function StaffSanctionEditor({t,match,busy,onSave}:{
  const previous=(t.sanctions??[]).filter(s=>s.sourceMatchId===match.id&&!s.cancelled);
  return <details className="panel form-panel">
   <summary>Sanciones al cuerpo técnico</summary>
-  {previous.map(s=><p key={s.id} className="muted"><b>{sanctionPersonLabel(t,s)}</b> · {sanctionKinds[s.kind]} · {s.reason}</p>)}
+  {previous.map(s=><div key={s.id}><p className="muted"><b>{sanctionPersonLabel(t,s)}</b> · {sanctionKinds[s.kind]} · {s.reason}</p><StaffSanctionPdfButton t={savedTournament} id={s.id}/></div>)}
   {members.length===0?<p>Este partido todavía no tiene integrantes del cuerpo técnico. Podés cargarlos en Equipos y planteles.</p>:
   <form onSubmit={e=>{
    e.preventDefault();

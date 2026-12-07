@@ -1,6 +1,7 @@
 import {PDFDocument, StandardFonts, rgb} from 'pdf-lib';
 import {disciplinaryTable, playerEligibility, sanctionPersonLabel, returnToPlay, sanctionKinds, sanctionState, withCompletedRounds} from './sanctions';
-import type {Tournament} from './types';
+import {roundLabel} from './playoffs';
+import type {Tournament,Sanction} from './types';
 
 export function sanctionsReport(t: Tournament, round?: number) {
  const matches = t.matches.filter(match => round === undefined || match.round === round);
@@ -14,8 +15,17 @@ export function sanctionsReport(t: Tournament, round?: number) {
  return {cards, resolutions};
 }
 
-export async function createSanctionsPdf(t: Tournament, round?: number) {
- const {resolutions} = sanctionsReport(t, round);
+export function createSanctionsPdf(t: Tournament, round?: number) {
+ return renderSanctionsPdf(t,round);
+}
+
+export async function createStaffSanctionPdf(t: Tournament, id: string) {
+ const sanction=t.sanctions?.find(s=>s.id===id&&s.staffId&&!s.cancelled);
+ if(!sanction)throw Error('No encontramos la sanción guardada.');
+ return renderSanctionsPdf(t,undefined,sanction);
+}
+
+async function renderSanctionsPdf(t: Tournament, round?: number, individual?: Sanction) {
  const pdf = await PDFDocument.create();
  const regular = await pdf.embedFont(StandardFonts.Helvetica);
  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -25,7 +35,7 @@ export async function createSanctionsPdf(t: Tournament, round?: number) {
  ).join('').trim();
  const width = 595.28, height = 841.89, margin = 36;
  const ink = rgb(.08,.17,.15), green = rgb(.09,.23,.18);
- const title = round === undefined ? 'Disciplina · Torneo completo' : 'Disciplina · Fecha ' + round;
+ const title = individual ? 'Sanción al cuerpo técnico' : round === undefined ? 'Disciplina · Torneo completo' : 'Disciplina · Fecha ' + round;
  const referenceRound = round ?? Math.max(1, ...t.matches.filter(m=>m.status==='finished').map(m=>m.round+1));
  let page = pdf.addPage([width,height]), y = height-margin;
  function draw(value: string, size: number, font = regular, color = ink) {
@@ -101,6 +111,32 @@ export async function createSanctionsPdf(t: Tournament, round?: number) {
  }
  paragraph(t.name,18,bold);
  draw(title,12,bold,green);
+ if(individual){
+  const sanction=withCompletedRounds(t,individual);
+  const teamName=(id:string)=>t.entrants.find(team=>team.id===id)?.name??'Equipo';
+  const source=t.matches.find(m=>m.id===sanction.sourceMatchId);
+  function section(label:string,value:string){
+   y-=12;
+   paragraph(label,11,bold);
+   for(const line of value.split(/\r?\n/)) {
+    if(line.trim())paragraph(line,11);
+    else y-=8;
+   }
+  }
+  section('Persona sancionada',sanctionPersonLabel(t,sanction)+' · '+teamName(sanction.teamId));
+  if(source)section('Partido de origen',roundLabel(t,source.round)+' · '+teamName(source.home)+' vs. '+teamName(source.away));
+  section('Resolución',sanctionKinds[sanction.kind]+' · Desde fecha '+sanction.startRound+
+   (sanction.games?' · '+sanction.games+(sanction.games===1?' fecha':' fechas'):''));
+  section('Motivo',sanction.reason);
+  if(sanction.kind==='fine'||sanction.kind==='redeemable'){
+   const amount=new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(sanction.amount);
+   section('Multa',amount+' · '+(sanction.paid?'Pago registrado después de la fecha '+sanction.paidAfterRound:'Pago pendiente'));
+  }
+  section('Estado para la fecha '+referenceRound,sanctionState(sanction,referenceRound)+'\n'+returnToPlay(sanction));
+  pdf.setTitle(clean(t.name)+' - '+title);
+  return pdf.save();
+ }
+ const {resolutions}=sanctionsReport(t,round);
  if (round === undefined) paragraph('Estado de las resoluciones consultado para la fecha '+referenceRound);
  y -= 16;
 

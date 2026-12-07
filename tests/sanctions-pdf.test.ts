@@ -33,3 +33,17 @@ test('disciplinary PDFs distinguish matchday cards, continuing sanctions and tou
  assert.match(history.getTitle()!,/Torneo completo/);
  assert(history.getPageCount()>1);
 });
+
+test('an individual PDF is available for a saved staff sanction only',async()=>{
+ const {createStaffSanctionPdf}=await import('../lib/sanctions-pdf');
+ const t=demoTournament(),match=t.matches[0],team=t.entrants.find(e=>e.id===match.home)!;
+ const member={id:crypto.randomUUID(),name:'Delegado de prueba',role:'delegado' as const};
+ team.staff=[member];
+ const sanction:Sanction={id:crypto.randomUUID(),teamId:team.id,staffId:member.id,sourceMatchId:match.id,
+  kind:'redeemable',reason:'Resolución del torneo',startRound:2,games:1,servedRounds:[],amount:1500,paid:true,paidAfterRound:1,cancelled:false};
+ t.sanctions=[sanction];
+ const pdf=await PDFDocument.load(await createStaffSanctionPdf(t,sanction.id));
+ assert.match(pdf.getTitle()!,/Sanción al cuerpo técnico/);
+ assert.equal(pdf.getPageCount(),1);
+ await assert.rejects(createStaffSanctionPdf({...t,sanctions:[{...sanction,cancelled:true}]},sanction.id),/sanción guardada/);
+});
