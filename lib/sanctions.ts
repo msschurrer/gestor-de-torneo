@@ -1,7 +1,30 @@
-import type {Tournament,Sanction} from './types';
+import type {Tournament,Sanction,StaffMember} from './types';
 export const sanctionKinds={ban:'Expulsión del torneo',games:'Suspensión por fechas',fine:'Inhabilitado hasta pagar multa',redeemable:'Suspensión con opción de pagar multa'};
 export function sanctionState(s:Sanction,round:number){if(s.cancelled)return 'Anulada';if(round<s.startRound)return 'Pendiente de inicio';if(s.kind==='ban')return 'Expulsado del torneo';const paid=s.paid&&s.paidAfterRound!==undefined&&round>s.paidAfterRound;if(s.kind==='fine')return paid?'Habilitado por pago':'Inhabilitado por multa pendiente';if(s.reinstatedRound!==undefined&&round>=s.reinstatedRound)return 'Habilitado por resolución';const served=s.servedRounds.filter(r=>r<round).length;if(served>=s.games)return 'Cumplida';if(s.kind==='redeemable'&&paid)return 'Habilitado por pago';return `Suspendido · ${s.games-served} fecha(s) pendientes`;}
-export function playerEligibility(t:Tournament,teamId:string,playerId:string,round:number){const active=(t.sanctions||[]).filter(s=>s.teamId===teamId&&s.playerId===playerId).map(s=>sanctionState(withCompletedRounds(t,s),round)).filter(s=>s==='Expulsado del torneo'||s.startsWith('Inhabilitado')||s.startsWith('Suspendido'));return {eligible:active.length===0,reasons:active};}
+const staffRoles:Record<StaffMember['role'],string>={dt:'DT',ayudante:'Ayudante',delegado:'Delegado',otro:'Cuerpo técnico'};
+export function staffRoleLabel(member:StaffMember){
+ return member.role==='otro'&&member.detail ? member.detail : staffRoles[member.role];
+}
+export function sanctionPersonLabel(t:Tournament,s:Sanction){
+ const team=t.entrants.find(e=>e.id===s.teamId);
+ if(s.staffId){
+  const member=team?.staff?.find(p=>p.id===s.staffId);
+  return member ? member.name+' · '+staffRoleLabel(member) : 'Integrante del cuerpo técnico';
+ }
+ return team?.players.find(p=>p.id===s.playerId)?.name??'Jugador';
+}
+function eligibility(t:Tournament,selected:Sanction[],round:number){
+ const reasons=selected.map(s=>sanctionState(withCompletedRounds(t,s),round))
+  .filter(state=>state==='Expulsado del torneo'||state.startsWith('Inhabilitado')||state.startsWith('Suspendido'));
+ return {eligible:reasons.length===0,reasons};
+}
+export function playerEligibility(t:Tournament,teamId:string,playerId:string,round:number){
+ return eligibility(t,(t.sanctions??[]).filter(s=>s.teamId===teamId&&s.playerId===playerId),round);
+}
+export function sanctionEligibility(t:Tournament,s:Sanction,round:number){
+ return eligibility(t,(t.sanctions??[]).filter(other=>other.teamId===s.teamId&&
+  (s.staffId ? other.staffId===s.staffId : other.playerId===s.playerId)),round);
+}
 
 export function returnToPlay(s:Sanction) {
  if (s.cancelled) return 'Sanción anulada';
@@ -36,7 +59,7 @@ export function disciplinaryTable(tournament: Tournament, includePendingMatches 
  const cards = new Map<string,{yellow:number;red:number;secondYellow:number;expulsions:{id:string;round:number;type:'red'|'second_yellow'}[]}>();
  const sanctions = new Map<string,Sanction[]>();
  for (const sanction of tournament.sanctions ?? []) {
-  if (sanction.cancelled) continue;
+  if (sanction.cancelled || sanction.staffId) continue;
   const key = sanction.teamId+':'+sanction.playerId;
   const rows = sanctions.get(key) ?? [];
   rows.push(sanction);
