@@ -58,3 +58,32 @@ test('administración muestra tarjetas guardadas sin marcador y la vista públic
  assert.equal(disciplinaryTable(t,true)[0].yellow,1);
  assert.equal(t.matches[0].homeScore,null);
 });
+
+test('a delegate can be sanctioned for a match without registering as a player',async()=>{
+ const {demoTournament}=await import('../lib/demo');
+ const {tournamentSchema}=await import('../lib/validation');
+ const {sanctionEligibility,sanctionPersonLabel,disciplinaryTable}=await import('../lib/sanctions');
+ const {sanctionsReport}=await import('../lib/sanctions-pdf');
+ const {removeGeneratedFixture}=await import('../lib/fixture-reset');
+ const {updateTournamentTeam}=await import('../lib/team-management');
+ const t=demoTournament(),m=t.matches[0];
+ const team=t.entrants.find(e=>e.id===m.home)!;
+ const delegate={id:crypto.randomUUID(),name:'Delegado de prueba',role:'delegado' as const};
+ team.staff=[delegate];
+ const staffSanction={
+  id:crypto.randomUUID(),teamId:team.id,staffId:delegate.id,sourceMatchId:m.id,
+  kind:'redeemable' as const,reason:'Resolución de los organizadores',startRound:m.round+1,
+  games:1,servedRounds:[],amount:100,paid:false,cancelled:false
+ };
+ t.sanctions=[staffSanction];
+ const saved=tournamentSchema.parse(t);
+ assert.equal(sanctionPersonLabel(saved,staffSanction),'Delegado de prueba · Delegado');
+ assert.equal(sanctionEligibility(saved,staffSanction,m.round+1).eligible,false);
+ const paid={...staffSanction,paid:true,paidAfterRound:m.round};
+ assert.equal(sanctionEligibility({...saved,sanctions:[paid]},paid,m.round+1).eligible,true);
+ assert.equal(disciplinaryTable(saved,true).some(row=>row.playerId===delegate.id),false);
+ assert.deepEqual(sanctionsReport(saved,m.round).resolutions.map(s=>s.id),[staffSanction.id]);
+ assert.equal(tournamentSchema.safeParse({...saved,sanctions:[{...staffSanction,staffId:team.players[0].id}]}).success,false);
+ assert.throws(()=>removeGeneratedFixture({...saved,matches:saved.matches.map(match=>({...match,status:'scheduled',homeScore:null,awayScore:null,events:[],note:''}))}),/historial/);
+ assert.throws(()=>updateTournamentTeam(saved,{...team,staff:[]}),/integrante tiene sanciones/);
+});

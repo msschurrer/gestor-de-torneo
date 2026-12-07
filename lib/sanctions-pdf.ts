@@ -1,12 +1,12 @@
 import {PDFDocument, StandardFonts, rgb} from 'pdf-lib';
-import {disciplinaryTable, playerEligibility, returnToPlay, sanctionKinds, sanctionState, withCompletedRounds} from './sanctions';
+import {disciplinaryTable, playerEligibility, sanctionPersonLabel, returnToPlay, sanctionKinds, sanctionState, withCompletedRounds} from './sanctions';
 import type {Tournament} from './types';
 
 export function sanctionsReport(t: Tournament, round?: number) {
  const matches = t.matches.filter(match => round === undefined || match.round === round);
  const cards = disciplinaryTable({...t, matches}, true).filter(row => row.yellow || row.red || row.secondYellow);
  const resolutions = (t.sanctions ?? []).filter(s => !s.cancelled).map(s => withCompletedRounds(t, s)).filter(s => {
-  if (round === undefined || s.startRound === round) return true;
+  if (round === undefined || s.startRound === round || matches.some(m=>m.id===s.sourceMatchId)) return true;
   const state = sanctionState(s, round);
   return state.startsWith('Suspendido') || state.startsWith('Inhabilitado') || state === 'Expulsado del torneo' ||
    matches.some(match => match.events.some(event => !event.voided && event.id === s.sourceEventId));
@@ -118,13 +118,12 @@ export async function createSanctionsPdf(t: Tournament, round?: number) {
  y -= 24;
  if (y < margin+65) newPage();
  draw('Resoluciones disciplinarias',13,bold,green);
- table(['Jugador','Equipo','Sanción y motivo','Estado y regreso'],[103,100,152,width-margin*2-355],resolutions.map(s => {
+ table(['Persona','Equipo','Sanción y motivo','Estado y regreso'],[103,100,152,width-margin*2-355],resolutions.map(s => {
   const team = t.entrants.find(e=>e.id===s.teamId);
-  const player = team?.players.find(p=>p.id===s.playerId);
   const payment = s.kind==='fine'||s.kind==='redeemable'
    ? s.paid ? ' · Multa pagada después de la fecha '+s.paidAfterRound : ' · Multa pendiente de pago'
    : '';
-  return [player?.name??'Jugador',team?.name??'Equipo',
+  return [sanctionPersonLabel(t,s),team?.name??'Equipo',
    sanctionKinds[s.kind]+' · Desde fecha '+s.startRound+(s.games ? ' · '+s.games+' fecha(s)' : '')+(s.reason ? ' · '+s.reason : ''),
    sanctionState(s,referenceRound)+' · '+returnToPlay(s)+payment];
  }));
