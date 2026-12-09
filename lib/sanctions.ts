@@ -42,8 +42,17 @@ export function returnToPlay(s:Sanction) {
  return `Regreso pendiente · faltan ${Math.max(0,s.games-s.servedRounds.length)} fecha(s)`;
 }
 
+export const SECOND_YELLOW_SUSPENSION = 2;
+
+export function correctSecondYellowSuspension(t:Tournament,s:Sanction):Sanction {
+ if(s.cancelled || !s.sourceEventId || (s.kind!=='games' && s.kind!=='redeemable') || s.games>=SECOND_YELLOW_SUSPENSION)return s;
+ const linked=t.matches.some(m=>m.events.some(e=>e.id===s.sourceEventId&&e.teamId===s.teamId&&e.playerId===s.playerId&&e.type==='second_yellow'&&!e.voided));
+ return linked ? {...s,games:SECOND_YELLOW_SUSPENSION} : s;
+}
+
 /** Count completed matches of the player's team, including existing manual confirmations. */
 export function withCompletedRounds(tournament: Tournament, sanction: Sanction): Sanction {
+ sanction=correctSecondYellowSuspension(tournament,sanction);
  if (sanction.kind !== 'games' && sanction.kind !== 'redeemable') return sanction;
  const completed = new Set(sanction.servedRounds);
  for (const match of tournament.matches) {
