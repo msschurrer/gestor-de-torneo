@@ -87,3 +87,22 @@ test('a delegate can be sanctioned for a match without registering as a player',
  assert.throws(()=>removeGeneratedFixture({...saved,matches:saved.matches.map(match=>({...match,status:'scheduled',homeScore:null,awayScore:null,events:[],note:''}))}),/historial/);
  assert.throws(()=>updateTournamentTeam(saved,{...team,staff:[]}),/integrante tiene sanciones/);
 });
+
+test('double-yellow dismissal in round 3 blocks rounds 4 and 5, including legacy one-game resolutions',async()=>{
+ const {demoTournament}=await import('../lib/demo');
+ const {prepareTournamentSave}=await import('../lib/tournament-sync');
+ const {playerEligibility,withCompletedRounds,returnToPlay}=await import('../lib/sanctions');
+ const t=demoTournament(),m=t.matches[0],team=t.entrants.find(e=>e.id===m.home)!,player=team.players[0];
+ const red={id:crypto.randomUUID(),teamId:team.id,playerId:player.id,type:'second_yellow' as const,minute:50};
+ t.matches=[{...m,round:3,status:'finished',published:true,events:[red]},
+  ...[4,5].map(round=>({...m,id:crypto.randomUUID(),round,status:'finished' as const,published:true,events:[]}))];
+ const s={id:crypto.randomUUID(),teamId:team.id,playerId:player.id,sourceEventId:red.id,
+  kind:'redeemable' as const,reason:'Doble amarilla',startRound:4,games:1,servedRounds:[],amount:0,paid:false,cancelled:false};
+ t.sanctions=[s];
+ for(const round of [4,5])assert.equal(playerEligibility(t,team.id,player.id,round).eligible,false);
+ assert.equal(playerEligibility(t,team.id,player.id,6).eligible,true);
+ assert.match(returnToPlay(withCompletedRounds(t,s)),/fecha 6/);
+ assert.equal(prepareTournamentSave(t).sanctions?.[0].games,2);
+ t.matches[0].events=[{...red,type:'red'}];
+ assert.equal(prepareTournamentSave(t).sanctions?.[0].games,1);
+});
