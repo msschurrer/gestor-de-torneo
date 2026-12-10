@@ -18,26 +18,13 @@ function eligibility(t:Tournament,selected:Sanction[],round:number){
   .filter(state=>state==='Expulsado del torneo'||state.startsWith('Inhabilitado')||state.startsWith('Suspendido'));
  return {eligible:reasons.length===0,reasons};
 }
-export function unresolvedDismissalRounds(t:Tournament,teamId:string,playerId:string,round:number){
- const resolved=new Set((t.sanctions??[]).filter(s=>!s.cancelled&&s.teamId===teamId&&s.playerId===playerId).map(s=>s.sourceEventId));
- return [...new Set(t.matches.filter(m=>m.status==='finished'&&m.published&&m.round<round&&m.events.some(e=>
-  !e.voided&&e.teamId===teamId&&e.playerId===playerId&&(e.type==='red'||e.type==='second_yellow')&&!resolved.has(e.id)
- )).map(m=>m.round))].sort((a,b)=>a-b);
+export function manualPlayerEligibility(t:Tournament,teamId:string,playerId:string,round:number){
+ return t.entrants.find(team=>team.id===teamId)?.players.find(player=>player.id===playerId)?.eligibilityByRound?.[String(round)];
 }
 export function playerEligibility(t:Tournament,teamId:string,playerId:string,round:number){
- const {reasons}=eligibility(t,(t.sanctions??[]).filter(s=>s.teamId===teamId&&s.playerId===playerId),round);
- for(const origin of unresolvedDismissalRounds(t,teamId,playerId,round)){
-  reasons.push('Inhabilitado por expulsión (fecha '+origin+') · Pendiente de resolución');
- }
- return {eligible:reasons.length===0,reasons};
-}
-export function playerDisciplinaryStatus(t:Tournament,teamId:string,playerId:string,round:number){
- const eligibility=playerEligibility(t,teamId,playerId,round);
- if(!eligibility.eligible)return eligibility.reasons.join(' · ');
- const paid=(t.sanctions??[]).some(s=>s.teamId===teamId&&s.playerId===playerId&&!s.cancelled&&
-  (s.kind==='fine'||s.kind==='redeemable')&&s.paid&&s.paidAfterRound!==undefined&&
-  round>=s.startRound&&round>s.paidAfterRound);
- return paid?'Habilitado por pago':'Habilitado';
+ const manual=manualPlayerEligibility(t,teamId,playerId,round);
+ if(manual!==undefined)return {eligible:manual,reasons:manual?[]:['Inhabilitado']};
+ return eligibility(t,(t.sanctions??[]).filter(s=>s.teamId===teamId&&s.playerId===playerId),round);
 }
 export function sanctionEligibility(t:Tournament,s:Sanction,round:number){
  return eligibility(t,(t.sanctions??[]).filter(other=>other.teamId===s.teamId&&

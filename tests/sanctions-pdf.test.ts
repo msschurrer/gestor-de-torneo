@@ -48,18 +48,15 @@ test('an individual PDF is available for a saved staff sanction only',async()=>{
  await assert.rejects(createStaffSanctionPdf({...t,sanctions:[{...sanction,cancelled:true}]},sanction.id),/sanción guardada/);
 });
 
-test('a previous fine payment does not clear a new dismissal for the next matchday',async()=>{
- const {playerDisciplinaryStatus}=await import('../lib/sanctions');
- const t=demoTournament(),m=t.matches[0],team=t.entrants.find(team=>team.id===m.home)!,player=team.players[0];
- const event={id:crypto.randomUUID(),teamId:team.id,playerId:player.id,type:'red' as const,minute:null};
- t.matches=[{...m,round:4,status:'finished',published:true,events:[event]}];
- const payment:Sanction={id:crypto.randomUUID(),teamId:team.id,playerId:player.id,kind:'redeemable',
-  reason:'Acumulación de amarillas',startRound:4,games:1,servedRounds:[],amount:100,paid:true,paidAfterRound:3,cancelled:false};
- t.sanctions=[payment];
- const state=(round:number)=>playerDisciplinaryStatus(t,team.id,player.id,round);
- assert.equal(state(4),'Habilitado por pago');
- assert.match(state(5),/^Inhabilitado por expulsión \(fecha 4\)/);
- assert.equal((await PDFDocument.load(await createSanctionsPdf(t,5))).getPageCount(),1);
- t.sanctions.push({...payment,id:crypto.randomUUID(),startRound:5,sourceEventId:event.id,paidAfterRound:4});
- assert.equal(state(5),'Habilitado por pago');
+test('a manual player status overrides the PDF for the selected round only',async()=>{
+ const {disciplinaryPdfState}=await import('../lib/sanctions-pdf');
+ const {tournamentSchema}=await import('../lib/validation');
+ const t=demoTournament(),team=t.entrants[0],player=team.players[0];
+ player.eligibilityByRound={'5':false,'6':true};
+ const saved=tournamentSchema.parse(t);
+ const state=(round:number)=>disciplinaryPdfState(saved,team.id,player.id,round,true);
+ assert.equal(state(4),'Expulsión por resolver');
+ assert.equal(state(5),'Inhabilitado');
+ assert.equal(state(6),'Habilitado');
+ assert.equal((await PDFDocument.load(await createSanctionsPdf(saved,5))).getPageCount(),1);
 });

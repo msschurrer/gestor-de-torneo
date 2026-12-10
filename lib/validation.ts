@@ -1,7 +1,7 @@
 import {rulesPathPattern} from './rules-pdf';
 import { z } from 'zod';
 const uuid=z.string().uuid();
-const player=z.object({id:uuid,name:z.string().trim().min(1).max(100),number:z.number().int().min(0).max(99)});
+const player=z.object({id:uuid,name:z.string().trim().min(1).max(100),number:z.number().int().min(0).max(99),eligibilityByRound:z.record(z.string().regex(/^[1-9][0-9]*$/),z.boolean()).optional()});
 const event=z.object({id:uuid,teamId:uuid,playerId:uuid,type:z.enum(['goal','own_goal','yellow','red','second_yellow']),minute:z.number().int().min(0).max(180).nullable(),voided:z.boolean().optional()});
 const sanctionTarget=z.union([
  z.object({playerId:uuid,staffId:z.never().optional(),sourceMatchId:z.never().optional()}),
