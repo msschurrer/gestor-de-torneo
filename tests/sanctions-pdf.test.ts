@@ -47,3 +47,18 @@ test('an individual PDF is available for a saved staff sanction only',async()=>{
  assert.equal(pdf.getPageCount(),1);
  await assert.rejects(createStaffSanctionPdf({...t,sanctions:[{...sanction,cancelled:true}]},sanction.id),/sanción guardada/);
 });
+
+test('the PDF shows a payment clearance and preserves a separate unresolved dismissal',async()=>{
+ const {disciplinaryPdfState}=await import('../lib/sanctions-pdf');
+ const t=demoTournament(),team=t.entrants[0],player=team.players[0];
+ t.matches=[];
+ const payment:Sanction={id:crypto.randomUUID(),teamId:team.id,playerId:player.id,kind:'redeemable',
+  reason:'Acumulación de amarillas',startRound:4,games:1,servedRounds:[],amount:100,paid:true,paidAfterRound:3,cancelled:false};
+ t.sanctions=[payment];
+ const state=(round:number,pending:boolean)=>disciplinaryPdfState(t,team.id,player.id,round,pending);
+ assert.equal(state(4,false),'Habilitado por pago');
+ assert.match(state(4,true),/^Habilitado por pago.*Expulsión sin resolución vinculada/);
+ assert.equal(state(3,true),'Expulsión por resolver');
+ t.sanctions.push({...payment,id:crypto.randomUUID(),kind:'ban',paid:false,paidAfterRound:undefined});
+ assert.equal(state(4,true),'Expulsado del torneo');
+});
