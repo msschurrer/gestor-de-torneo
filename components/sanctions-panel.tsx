@@ -2,7 +2,7 @@
 import {useRef,useState} from 'react';
 import {Plus,ChevronRight,CheckCircle2} from 'lucide-react';
 import {uid,type Tournament,type Sanction} from '../lib/types';
-import {SECOND_YELLOW_SUSPENSION,sanctionKinds,sanctionState,sanctionEligibility,sanctionPersonLabel,returnToPlay,withCompletedRounds} from '../lib/sanctions';
+import {SECOND_YELLOW_SUSPENSION,sanctionKinds,sanctionState,sanctionEligibility,playerEligibility,sanctionPersonLabel,returnToPlay,withCompletedRounds} from '../lib/sanctions';
 import StaffSanctionPdfButton from './staff-sanction-pdf-button';
 import FixturePdfButton from './fixture-pdf-button';
 import DisciplinaryTable from './disciplinary-table';
@@ -28,7 +28,7 @@ export default function SanctionsPanel({t,savedTournament,onChange,onSave,busy=f
  <div className="sanction-list">{visible.map(s=><SanctionCard key={s.id} t={t} savedTournament={savedTournament} s={s} round={round} onPatch={onChange?(p)=>patch(s.id,p):undefined}/>)}</div><p className="info-line">Los partidos finalizados del equipo cuentan para cumplir la suspensión. Las fechas libres no cuentan. El organizador confirma el pago. El pago habilita desde la fecha siguiente a la indicada, siempre que no haya otra sanción vigente. {onChange&&'Para ver las resoluciones y los pagos en otros dispositivos, elegí Guardar sanciones en línea.'}</p></section>;
 }
 function SanctionCard({t,savedTournament,s,round,onPatch}:{t:Tournament;savedTournament?:Tournament|null;s:Sanction;round:number;onPatch?:(p:SanctionPatch)=>void}){
- const [reentry,setReentry]=useState(s.reinstatedRound??Math.max(round,s.startRound+1));const e=t.entrants.find(e=>e.id===s.teamId),eligible=sanctionEligibility(t,s,round).eligible;
+ const [reentry,setReentry]=useState(s.reinstatedRound??Math.max(round,s.startRound+1));const e=t.entrants.find(e=>e.id===s.teamId),eligible=s.playerId?playerEligibility(t,s.teamId,s.playerId,round).eligible:sanctionEligibility(t,s,round).eligible;
  const sourceMatch=t.matches.find(m=>m.id===s.sourceMatchId);
  const effective=withCompletedRounds(t,s);
  const served=effective.servedRounds.filter(date=>date<round).length;
