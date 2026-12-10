@@ -2,12 +2,12 @@
 import {useRef,useState} from 'react';
 import {Plus,ChevronRight,CheckCircle2} from 'lucide-react';
 import {uid,type Tournament,type Sanction} from '../lib/types';
-import {SECOND_YELLOW_SUSPENSION,sanctionKinds,sanctionState,sanctionEligibility,playerEligibility,sanctionPersonLabel,returnToPlay,withCompletedRounds} from '../lib/sanctions';
+import {SECOND_YELLOW_SUSPENSION,sanctionKinds,sanctionState,sanctionEligibility,manualPlayerEligibility,sanctionPersonLabel,returnToPlay,withCompletedRounds} from '../lib/sanctions';
 import StaffSanctionPdfButton from './staff-sanction-pdf-button';
 import FixturePdfButton from './fixture-pdf-button';
 import DisciplinaryTable from './disciplinary-table';
 type SanctionPatch=Partial<Pick<Sanction,'reason'|'amount'|'paid'|'paidAfterRound'|'reinstatedRound'|'cancelled'>>;
-export default function SanctionsPanel({t,savedTournament,onChange,onSave,busy=false}:{t:Tournament;savedTournament?:Tournament|null;onChange?:(sanctions:Sanction[])=>void;onSave?:()=>void;busy?:boolean}){
+export default function SanctionsPanel({t,savedTournament,onChange,onSave,onToggle,busy=false}:{t:Tournament;savedTournament?:Tournament|null;onChange?:(sanctions:Sanction[])=>void;onSave?:()=>void;onToggle?:(teamId:string,playerId:string,round:number,eligible:boolean)=>void;busy?:boolean}){
  const [team,setTeam]=useState(t.entrants[0]?.id||''),[player,setPlayer]=useState(''),[kind,setKind]=useState<Sanction['kind']>('games'),[games,setGames]=useState(1),[start,setStart]=useState(1),[reason,setReason]=useState(''),[amount,setAmount]=useState(0),[round,setRound]=useState(Math.max(1,...t.matches.filter(m=>m.status==='finished').map(m=>m.round+1))),[error,setError]=useState(''),[adding,setAdding]=useState(false),[filter,setFilter]=useState('all'),[sourceEventId,setSourceEventId]=useState<string>();
  const resolutionForm=useRef<HTMLFormElement>(null);
  const all=t.sanctions||[],patch=(id:string,p:SanctionPatch)=>onChange?.(all.map(s=>s.id===id?{...s,...p}:s));
@@ -19,7 +19,7 @@ export default function SanctionsPanel({t,savedTournament,onChange,onSave,busy=f
  });
  return <section className="sanctions-workspace"><div className="section-heading"><div><h2>Sanciones</h2><p className="muted">Resoluciones, cumplimiento y habilitaciones.</p></div>{onChange&&<button className="button" onClick={()=>{setSourceEventId(undefined);setGames(1);setReason('');setStart(round);setAdding(!adding);}}><Plus size={16}/>{adding?'Cerrar carga':'Nueva sanción'}</button>}</div><div className="sanctions-toolbar"><label>Consultar habilitación para la fecha<input type="number" min={1} value={round} onChange={e=>setRound(Math.max(1,+e.target.value))}/></label><label>Ver resoluciones<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Todas</option><option value="active">Vigentes</option><option value="resolved">Habilitados</option></select></label>{onChange&&<div className="inline wrap"><FixturePdfButton t={t} report="sanciones" round={round}/><FixturePdfButton t={t} report="sanciones"/></div>}</div>
  {onSave&&<button type="button" className="button" disabled={busy} onClick={onSave}><CheckCircle2 size={16}/>{busy?'Guardando…':'Guardar sanciones en línea'}</button>}
- <DisciplinaryTable t={t} round={round} onResolve={onChange?(teamId,playerId,event)=>{
+ <DisciplinaryTable t={t} round={round} onToggle={onToggle} busy={busy} onResolve={onChange?(teamId,playerId,event)=>{
   setTeam(teamId);setPlayer(playerId);setStart(event?event.round+1:round);setKind(event||t.settings.yellowLimit===2?'redeemable':'games');setGames(event?.type==='second_yellow'?SECOND_YELLOW_SUSPENSION:1);setAmount(0);
   setSourceEventId(event?.id);setReason(!event?'Acumulación de amarillas':event.type==='red'?'Expulsión por roja directa':'Expulsión por doble amarilla');setError('');setAdding(true);requestAnimationFrame(()=>resolutionForm.current?.scrollIntoView({block:'nearest'}));
  }:undefined}/>
@@ -28,7 +28,7 @@ export default function SanctionsPanel({t,savedTournament,onChange,onSave,busy=f
  <div className="sanction-list">{visible.map(s=><SanctionCard key={s.id} t={t} savedTournament={savedTournament} s={s} round={round} onPatch={onChange?(p)=>patch(s.id,p):undefined}/>)}</div><p className="info-line">Los partidos finalizados del equipo cuentan para cumplir la suspensión. Las fechas libres no cuentan. El organizador confirma el pago. El pago habilita desde la fecha siguiente a la indicada, siempre que no haya otra sanción vigente. {onChange&&'Para ver las resoluciones y los pagos en otros dispositivos, elegí Guardar sanciones en línea.'}</p></section>;
 }
 function SanctionCard({t,savedTournament,s,round,onPatch}:{t:Tournament;savedTournament?:Tournament|null;s:Sanction;round:number;onPatch?:(p:SanctionPatch)=>void}){
- const [reentry,setReentry]=useState(s.reinstatedRound??Math.max(round,s.startRound+1));const e=t.entrants.find(e=>e.id===s.teamId),eligible=s.playerId?playerEligibility(t,s.teamId,s.playerId,round).eligible:sanctionEligibility(t,s,round).eligible;
+ const [reentry,setReentry]=useState(s.reinstatedRound??Math.max(round,s.startRound+1));const e=t.entrants.find(e=>e.id===s.teamId),eligible=(s.playerId?manualPlayerEligibility(t,s.teamId,s.playerId,round):undefined)??sanctionEligibility(t,s,round).eligible;
  const sourceMatch=t.matches.find(m=>m.id===s.sourceMatchId);
  const effective=withCompletedRounds(t,s);
  const served=effective.servedRounds.filter(date=>date<round).length;
