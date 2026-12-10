@@ -15,6 +15,16 @@ export function sanctionsReport(t: Tournament, round?: number) {
  return {cards, resolutions};
 }
 
+export function disciplinaryPdfState(t:Tournament,teamId:string,playerId:string,round:number,pending:boolean){
+ const eligibility=playerEligibility(t,teamId,playerId,round);
+ if(!eligibility.eligible)return eligibility.reasons.join(' · ');
+ const paid=(t.sanctions??[]).some(s=>s.teamId===teamId&&s.playerId===playerId&&!s.cancelled&&
+  (s.kind==='fine'||s.kind==='redeemable')&&s.paid&&s.paidAfterRound!==undefined&&
+  round>=s.startRound&&round>s.paidAfterRound);
+ if(paid)return pending?'Habilitado por pago de la sanción registrada · Expulsión sin resolución vinculada':'Habilitado por pago';
+ return pending?'Expulsión por resolver':'Habilitado';
+}
+
 export function createSanctionsPdf(t: Tournament, round?: number) {
  return renderSanctionsPdf(t,round);
 }
@@ -142,11 +152,10 @@ async function renderSanctionsPdf(t: Tournament, round?: number, individual?: Sa
 
  const selected = {...t, matches:t.matches.filter(m=>round===undefined||m.round===round), sanctions:resolutions};
  const rows = disciplinaryTable(selected,true).map(row => {
-  const eligibility = playerEligibility(t,row.teamId,row.playerId,referenceRound);
   const pending = row.pending.some(event=>
    !(t.sanctions??[]).some(s=>!s.cancelled&&s.sourceEventId===event.id)
   );
-  const state = !eligibility.eligible ? eligibility.reasons.join(' · ') : pending ? 'Expulsión por resolver' : 'Habilitado';
+  const state = disciplinaryPdfState(t,row.teamId,row.playerId,referenceRound,pending);
   return [row.player,row.team,String(row.yellow),String(row.red),String(row.secondYellow),state];
  });
  table(['Jugador','Equipo','Amarillas','Rojas directas','Doble amarilla','Estado'],[103,100,47,65,65,width-margin*2-380],rows);
