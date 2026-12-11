@@ -13,3 +13,20 @@ test('las eliminatorias no alteran posiciones de zona',()=>{const t=tournament()
 test('rechaza cruces adulterados y avanzar antes de completar la instancia',()=>{const t=tournament(),q=nextPlayoffMatches(t);assert.throws(()=>nextPlayoffMatches({...t,matches:[...t.matches,...q]}),/instancia anterior/);assert.throws(()=>validatePlayoffs({...t,matches:[...t.matches,{...q[0],home:t.entrants.find(e=>![q[0].home,q[0].away].includes(e.id))!.id},...q.slice(1)]}),/cruces/);const incomplete={...t,matches:t.matches.map((m,i)=>i===0?{...m,status:'scheduled' as const}:m)};assert.throws(()=>nextPlayoffMatches(incomplete),/fase inicial/);});
 test('empate eliminatorio requiere ganador y permite clasificar por desempate',()=>{const t=tournament(),m={...nextPlayoffMatches(t)[0],status:'finished' as const,homeScore:0,awayScore:0};assert.equal(matchWinner(m),null);assert.equal(matchWinner({...m,winnerId:m.away}),null);assert.equal(matchWinner({...m,homePenalties:3,awayPenalties:4}),m.away);assert.equal(tournamentSchema.safeParse({...t,matches:[m]}).success,false);assert.equal(tournamentSchema.safeParse({...t,matches:[{...m,winnerId:m.away,homePenalties:3,awayPenalties:4}]}).success,true);});
 test('configuración incompatible informa que debe ajustarse clasificación',()=>{const t=tournament();assert.throws(()=>playoffSeeds({...t,settings:{...t.settings,playoffs:{enabled:true,size:16,seeding:'cross'}}}),/supera/);assert.equal(playoffSeeds({...t,settings:{...t.settings,playoffs:{enabled:true,size:4,seeding:'overall'}}}).length,4);});
+
+test('cuartos se calculan sin sorteo cuando los criterios previos definen todos los cruces',()=>{
+ const t=tournament();
+ t.settings={...t.settings,tieBreakers:['points','difference','goals','draw'],lotOrder:undefined};
+ const strength=(id:string)=>t.entrants.findIndex(e=>e.id===id);
+ t.matches=t.matches.map(m=>({...m,homeScore:strength(m.home)>strength(m.away)?1:0,awayScore:strength(m.away)>strength(m.home)?1:0}));
+ assert.equal(nextPlayoffMatches(t).length,4);
+});
+
+test('un empate que cambia los cruces sigue requiriendo un sorteo guardado',()=>{
+ const t=tournament();
+ t.settings={...t.settings,tieBreakers:['points','draw'],lotOrder:undefined};
+ t.matches=t.matches.map(m=>({...m,homeScore:0,awayScore:0}));
+ assert.throws(()=>nextPlayoffMatches(t),/sorteo/);
+ t.settings.lotOrder=t.entrants.map(e=>e.id);
+ assert.equal(nextPlayoffMatches(t).length,4);
+});
