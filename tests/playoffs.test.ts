@@ -30,3 +30,15 @@ test('un empate que cambia los cruces sigue requiriendo un sorteo guardado',()=>
  t.settings.lotOrder=t.entrants.map(e=>e.id);
  assert.equal(nextPlayoffMatches(t).length,4);
 });
+
+test('el PDF de cruces se exporta antes de programar los cuartos y respeta partidos guardados',async()=>{
+ const {createPlayoffPdf}=await import('../lib/fixture-pdf');
+ const {PDFDocument}=await import('pdf-lib');
+ const t=tournament();
+ const projected=await PDFDocument.load(await createPlayoffPdf(t));
+ assert.match(projected.getTitle()!,/Cruces eliminatorios/);
+ assert.equal(projected.getPageCount(),1);
+ t.matches.push(...nextPlayoffMatches(t));
+ const saved=await PDFDocument.load(await createPlayoffPdf(t));
+ assert.equal(saved.getPageCount(),1);
+});

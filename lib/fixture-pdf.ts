@@ -1,11 +1,19 @@
 import {officialScore} from './match-claims';
 import {PDFDocument,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import type {Tournament} from './types';
-import {roundLabel} from './playoffs';
+import {nextPlayoffMatches,roundLabel} from './playoffs';
 const zone=(group:number|null)=>group===null?'Interzonal':`Zona ${String.fromCharCode(65+group)}`;
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Cordoba',day:'2-digit',month:'2-digit',year:'numeric'});
 const timeFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Cordoba',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-export async function createFixturePdf(t:Tournament):Promise<Uint8Array>{
+export function createPlayoffPdf(t:Tournament):Promise<Uint8Array>{
+ const scheduled=t.matches.filter(match=>match.kind==='playoff');
+ const matches=scheduled.length?scheduled:nextPlayoffMatches(t);
+ return renderFixturePdf({...t,matches},true);
+}
+export function createFixturePdf(t:Tournament):Promise<Uint8Array>{
+ return renderFixturePdf(t,false);
+}
+async function renderFixturePdf(t:Tournament,playoffsOnly:boolean):Promise<Uint8Array>{
  if(!t.matches.length)throw Error('Todavía no hay un fixture para descargar.');
  const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
  const supported=new Set(font.getCharacterSet());
@@ -22,18 +30,19 @@ export async function createFixturePdf(t:Tournament):Promise<Uint8Array>{
   const colWidth=(width-2*margin-gap*(columns-1))/columns;
   const timeWidth=font.widthOfTextAtSize('00:00',size)+8,zoneWidth=font.widthOfTextAtSize('Interzonal',size)+8,courtWidth=Math.max(48,colWidth*.15);
   const widths=[timeWidth,zoneWidth,colWidth-timeWidth-zoneWidth-courtWidth,courtWidth];
-  const title=wrap(t.name,width-2*margin,17,bold),subtitle=wrap(`Fixture completo | ${t.season} | ${t.category} | ${t.matches.length} partidos`,width-2*margin,8);
+  const title=wrap(t.name,width-2*margin,17,bold),subtitle=wrap(`${playoffsOnly?'Cruces eliminatorios':'Fixture completo'} | ${t.season} | ${t.category} | ${t.matches.length} partidos`,width-2*margin,8);
   const top=height-margin-title.length*20-subtitle.length*11-16,available=top-38;
   const blocks=rounds.map(round=>{
-   const matches=t.matches.filter(m=>m.round===round).sort((a,b)=>(a.startsAt||'').localeCompare(b.startsAt||'')||a.slot-b.slot||a.pitch.localeCompare(b.pitch));
+   const matches=t.matches.filter(m=>m.round===round);
+   if(!playoffsOnly)matches.sort((a,b)=>(a.startsAt||'').localeCompare(b.startsAt||'')||a.slot-b.slot||a.pitch.localeCompare(b.pitch));
    const calendar=t.settings.roundCalendar?.find(d=>d.round===round)?.date;
    const instant=calendar?new Date(calendar+'T12:00:00-03:00'):new Date(matches.find(m=>m.startsAt)?.startsAt||'');
    const heading=wrap(`${roundLabel(t,round)} | ${Number.isNaN(+instant)?'Día a confirmar':dateFormat.format(instant)}`,colWidth-10,size+1,bold);
-   const rows=matches.map(m=>{
+   const rows=matches.map((m,index)=>{
     const official=officialScore(m);
     const d=new Date(m.startsAt),score=m.status==='finished'?`${official.homeScore??'-'}-${official.awayScore??'-'}`:'vs';
     const penalties=m.status==='finished'&&m.homePenalties!=null&&m.awayPenalties!=null?` (pen. ${m.homePenalties}-${m.awayPenalties})`:'';
-    const values=[Number.isNaN(+d)?'--:--':timeFormat.format(d),m.kind==='playoff'?'Cruce':zone(m.group),`${teams.get(m.home)||'Equipo'} ${score} ${teams.get(m.away)||'Equipo'}${penalties}`,m.pitch||'A confirmar'];
+    const values=[Number.isNaN(+d)?'--:--':timeFormat.format(d),m.kind==='playoff'?(playoffsOnly?'Cruce '+(index+1):'Cruce'):zone(m.group),`${teams.get(m.home)||'Equipo'} ${score} ${teams.get(m.away)||'Equipo'}${penalties}`,m.pitch||'A confirmar'];
     const cells=values.map((v,i)=>wrap(v,widths[i]-6,size));return {cells,height:Math.max(...cells.map(c=>c.length))*size*1.25+6};
    });
    const byes=matches.some(m=>m.kind==='playoff')?[]:t.entrants.filter(e=>!matches.some(m=>m.home===e.id||m.away===e.id));
@@ -58,11 +67,11 @@ export async function createFixturePdf(t:Tournament):Promise<Uint8Array>{
    page.drawRectangle({x,y:y-block.headerHeight,width:p.colWidth,height:block.headerHeight,color:green});let baseline=y-p.size-5;
    for(const row of block.heading){text(row,x+5,baseline,p.size+1,bold,rgb(1,1,1));baseline-=(p.size+1)*1.25;}y-=block.headerHeight;
    const tableHeader=p.size*1.25+6;page.drawRectangle({x,y:y-tableHeader,width:p.colWidth,height:tableHeader,color:light});let cellX=x;
-   ['Hora','Zona','Partido','Cancha'].forEach((v,i)=>{text(v,cellX+3,y-p.size-2,p.size-1,bold);cellX+=p.widths[i];});y-=tableHeader;
+   ['Hora',playoffsOnly?'Cruce':'Zona','Partido','Cancha'].forEach((v,i)=>{text(v,cellX+3,y-p.size-2,p.size-1,bold);cellX+=p.widths[i];});y-=tableHeader;
    for(const row of block.rows){let cellX=x;row.cells.forEach((lines,i)=>{lines.forEach((value,j)=>text(value,cellX+3,y-p.size-2-j*p.size*1.25,p.size));cellX+=p.widths[i];});y-=row.height;page.drawLine({start:{x,y},end:{x:x+p.colWidth,y},thickness:.35,color:line});}
    for(const row of block.byeLines){text(row,x+4,y-p.size,p.size-1);y-=p.size*1.25;}y-=10;
   }
  });
  text('Gestor de Torneo | Horarios de Argentina (UTC-3)',margin,18,7);
- doc.setTitle(`${clean(t.name)} - Fixture`);doc.setCreator('Gestor de Torneo');return doc.save();
+ doc.setTitle(`${clean(t.name)} - ${playoffsOnly?'Cruces eliminatorios':'Fixture'}`);doc.setCreator('Gestor de Torneo');return doc.save();
 }
