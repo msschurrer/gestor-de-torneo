@@ -1,13 +1,13 @@
 import {officialScore} from './match-claims';
 import {PDFDocument,StandardFonts,rgb,type PDFFont} from 'pdf-lib';
 import type {Tournament} from './types';
-import {nextPlayoffMatches,roundLabel} from './playoffs';
+import {nextPlayoffMatches,projectedPlayoffMatches,roundLabel} from './playoffs';
 const zone=(group:number|null)=>group===null?'Interzonal':`Zona ${String.fromCharCode(65+group)}`;
 const dateFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Cordoba',day:'2-digit',month:'2-digit',year:'numeric'});
 const timeFormat=new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Cordoba',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export function createPlayoffPdf(t:Tournament):Promise<Uint8Array>{
  const scheduled=t.matches.filter(match=>match.kind==='playoff');
- const matches=scheduled.length?scheduled:nextPlayoffMatches(t);
+ const matches=scheduled.length?[...scheduled,...projectedPlayoffMatches(t)]:nextPlayoffMatches(t);
  return renderFixturePdf({...t,matches},true);
 }
 export function createFixturePdf(t:Tournament):Promise<Uint8Array>{

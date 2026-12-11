@@ -42,3 +42,19 @@ test('el PDF de cruces se exporta antes de programar los cuartos y respeta parti
  const saved=await PDFDocument.load(await createPlayoffPdf(t));
  assert.equal(saved.getPageCount(),1);
 });
+
+test('proyecta semifinales y final solo al guardar todos los resultados, incluidos penales',async()=>{
+ const {projectedPlayoffMatches}=await import('../lib/playoffs');
+ const t=tournament(),q=finish(nextPlayoffMatches(t));
+ q[0]={...q[0],homeScore:1,awayScore:1,homePenalties:2,awayPenalties:4,published:false};
+ t.matches.push(...q);
+ assert.equal(projectedPlayoffMatches(t).length,0);
+ q[0].published=true;
+ const semifinals=projectedPlayoffMatches(t);
+ assert.equal(semifinals.length,2);
+ assert.equal(semifinals[0].home,q[0].away);
+ t.matches.push(...finish(semifinals));
+ assert.equal(projectedPlayoffMatches(t).length,1);
+ t.matches.push(...finish(projectedPlayoffMatches(t)));
+ assert.equal(projectedPlayoffMatches(t).length,0);
+});
