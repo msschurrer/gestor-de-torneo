@@ -5,10 +5,31 @@ export const stageName=(size:number)=>({2:'Final',4:'Semifinales',8:'Cuartos de 
 export function roundLabel(t:Pick<Tournament,'settings'|'matches'>,round:number){const m=t.matches.find(m=>m.round===round);return m?.kind==='playoff'?stageName((t.settings.playoffs?.size||2)/2**(m.playoffStage||0)):`Fecha ${round}`;}
 export function penaltyLabel(m:Match){return m.kind==='playoff'&&m.homeScore===m.awayScore&&m.homePenalties!=null&&m.awayPenalties!=null?`Penales: ${m.homePenalties} – ${m.awayPenalties}`:'';}
 export function leagueComplete(t:Tournament){const ms=t.matches.filter(m=>m.kind!=='playoff');return ms.length>0&&ms.every(m=>m.status==='finished'&&m.published);}
-export function playoffSeeds(t:Tournament){const cfg=t.settings.playoffs;if(!cfg?.enabled)return [];if(cfg.size>t.entrants.length)throw Error('La cantidad de clasificados supera los equipos inscriptos.');if(t.settings.tieBreakers.includes('draw')&&(!t.settings.lotOrder||t.entrants.some(e=>!t.settings.lotOrder!.includes(e.id))))throw Error('Realizá y guardá el sorteo de posiciones antes de definir los clasificados.');const rows=standings(t);
- if(cfg.seeding==='overall')return standings(t,true).slice(0,cfg.size).map((r,i)=>({id:r.id,label:`${i+1}° Tabla general`}));
- if(cfg.size%t.settings.groups)throw Error('Los clasificados deben repartirse por igual entre las zonas. Ajustá la instancia inicial o elegí tabla general.');const quota=cfg.size/t.settings.groups;if(Array.from({length:t.settings.groups},(_,g)=>rows.filter(r=>r.group===g).length).some(n=>n<quota))throw Error('Una zona no tiene suficientes equipos para esa cantidad de clasificados.');
- return Array.from({length:quota},(_,rank)=>Array.from({length:t.settings.groups},(_,g)=>({id:rows.filter(r=>r.group===g)[rank].id,label:`${rank+1}° Zona ${String.fromCharCode(65+g)}`}))).flat();
+export function playoffSeeds(t:Tournament){
+ const cfg=t.settings.playoffs;
+ if(!cfg?.enabled)return [];
+ if(cfg.size>t.entrants.length)throw Error('La cantidad de clasificados supera los equipos inscriptos.');
+ const quota=cfg.size/t.settings.groups;
+ if(cfg.seeding==='cross'&&cfg.size%t.settings.groups)throw Error('Los clasificados deben repartirse por igual entre las zonas. Ajustá la instancia inicial o elegí tabla general.');
+ const rank=(input:Tournament)=>{
+  if(cfg.seeding==='overall')return standings(input,true).slice(0,cfg.size).map((r,i)=>({id:r.id,label:`${i+1}° Tabla general`}));
+  const rows=standings(input);
+  const groups=Array.from({length:t.settings.groups},(_,g)=>rows.filter(r=>r.group===g));
+  if(groups.some(group=>group.length<quota))throw Error('Una zona no tiene suficientes equipos para esa cantidad de clasificados.');
+  return Array.from({length:quota},(_,position)=>groups.map((group,index)=>({
+   id:group[position].id,label:`${position+1}° Zona ${String.fromCharCode(65+index)}`
+  }))).flat();
+ };
+ const ids=t.entrants.map(e=>e.id);
+ const lotOrder=t.settings.lotOrder;
+ const usesDraw=t.settings.tieBreakers.includes('draw')&&(cfg.seeding==='cross'||t.settings.customStandings);
+ if(leagueComplete(t)&&usesDraw&&(!lotOrder||ids.some(id=>!lotOrder.includes(id)))){
+  // Opposite draw orders reverse every cohort that reaches the drawing criterion.
+  const byDraw=(order:string[])=>rank({...t,access:undefined,settings:{...t.settings,lotOrder:order}});
+  const first=byDraw(ids),last=byDraw([...ids].reverse());
+  if(first.some((seed,index)=>seed.id!==last[index].id))throw Error('Realizá y guardá el sorteo de posiciones antes de definir los clasificados.');
+ }
+ return rank(t);
 }
 export function bracketOrder(size:number):number[]{let order=[1,2];for(let n=4;n<=size;n*=2)order=order.flatMap(i=>[i,n+1-i]);return order;}
 export function matchWinner(m:Match){if(officialScore(m).awarded)return m.claim!.claimantId;if(m.status!=='finished'||m.homeScore===null||m.awayScore===null)return null;return m.homeScore>m.awayScore?m.home:m.awayScore>m.homeScore?m.away:m.kind==='playoff'&&m.homePenalties!=null&&m.awayPenalties!=null?(m.homePenalties>m.awayPenalties?m.home:m.awayPenalties>m.homePenalties?m.away:null):null;}
