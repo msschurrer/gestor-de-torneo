@@ -39,4 +39,8 @@ export function nextPlayoffMatches(t:Tournament):Match[]{const cfg=t.settings.pl
  const leagueRounds=Math.max(...pairings(t.entrants,t.settings).map(m=>m.round));
  return Array.from({length:participants.length/2},(_,i)=>({id:stableId(`${t.id}:playoff:${stage}:${i}`),home:participants[i*2],away:participants[i*2+1],round:leagueRounds+stage+1,group:null,kind:'playoff' as const,playoffStage:stage,pitch:'',slot:-1,startsAt:'',status:'scheduled' as const,homeScore:null,awayScore:null,locked:false,events:[],note:'',published:false}));
 }
+export function projectedPlayoffMatches(t:Tournament):Match[]{
+ if(!t.settings.playoffs?.enabled||!leagueComplete(t))return [];
+ try{return nextPlayoffMatches(t);}catch{return [];}
+}
 export function validatePlayoffs(t:Tournament){const actual=t.matches.filter(m=>m.kind==='playoff');if(!actual.length)return;if(!t.settings.playoffs?.enabled)throw Error('Las eliminatorias no están habilitadas.');let working={...t,matches:t.matches.filter(m=>m.kind!=='playoff')};const stages=[...new Set(actual.map(m=>m.playoffStage))].sort((a,b)=>(a??0)-(b??0));for(let stage=0;stage<stages.length;stage++){if(stages[stage]!==stage)throw Error('Las instancias eliminatorias no son consecutivas.');const expected=nextPlayoffMatches(working),current=actual.filter(m=>m.playoffStage===stage);if(current.length!==expected.length||expected.some(e=>!current.some(m=>m.id===e.id&&m.home===e.home&&m.away===e.away&&m.round===e.round)))throw Error('Los cruces no coinciden con los clasificados o ganadores anteriores.');working={...working,matches:[...working.matches,...expected.map(e=>current.find(m=>m.id===e.id)!)]};}}
