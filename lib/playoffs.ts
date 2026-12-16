@@ -35,7 +35,12 @@ export function bracketOrder(size:number):number[]{let order=[1,2];for(let n=4;n
 export function matchWinner(m:Match){if(officialScore(m).awarded)return m.claim!.claimantId;if(m.status!=='finished'||m.homeScore===null||m.awayScore===null)return null;return m.homeScore>m.awayScore?m.home:m.awayScore>m.homeScore?m.away:m.kind==='playoff'&&m.homePenalties!=null&&m.awayPenalties!=null?(m.homePenalties>m.awayPenalties?m.home:m.awayPenalties>m.homePenalties?m.away:null):null;}
 export function nextPlayoffMatches(t:Tournament):Match[]{const cfg=t.settings.playoffs;if(!cfg?.enabled)throw Error('Activá las eliminatorias en Configuración.');if(!leagueComplete(t))throw Error('Completá y publicá los resultados de la fase inicial para definir los clasificados.');const existing=t.matches.filter(m=>m.kind==='playoff');let participants:string[],stage=0;
  if(!existing.length){const seeds=playoffSeeds(t);participants=bracketOrder(cfg.size).map(n=>seeds[n-1].id);}
- else{stage=Math.max(...existing.map(m=>m.playoffStage??0))+1;const prev=existing.filter(m=>m.playoffStage===stage-1);if(prev.length===1)throw Error('La final ya está generada.');participants=prev.map(m=>{const winner=matchWinner(m);if(!winner||!m.published)throw Error('Completá y publicá la instancia anterior. En caso de empate, completá la definición por penales.');return winner;});}
+ else{stage=Math.max(...existing.map(m=>m.playoffStage??0))+1;const prev=existing.filter(m=>m.playoffStage===stage-1);if(prev.length===1)throw Error('La final ya está generada.');participants=prev.map(m=>{const winner=matchWinner(m);if(!winner||!m.published)throw Error('Completá y publicá la instancia anterior. En caso de empate, completá la definición por penales.');return winner;});
+  if(cfg.semifinalsByPoints&&prev.length===4){
+   const ranked=standings(t,true).filter(team=>participants.includes(team.id)).sort((a,b)=>b.points-a.points);
+   participants=bracketOrder(4).map(position=>ranked[position-1].id);
+  }
+ }
  const leagueRounds=Math.max(...pairings(t.entrants,t.settings).map(m=>m.round));
  return Array.from({length:participants.length/2},(_,i)=>({id:stableId(`${t.id}:playoff:${stage}:${i}`),home:participants[i*2],away:participants[i*2+1],round:leagueRounds+stage+1,group:null,kind:'playoff' as const,playoffStage:stage,pitch:'',slot:-1,startsAt:'',status:'scheduled' as const,homeScore:null,awayScore:null,locked:false,events:[],note:'',published:false}));
 }
