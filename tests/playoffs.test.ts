@@ -58,3 +58,20 @@ test('proyecta semifinales y final solo al guardar todos los resultados, incluid
  t.matches.push(...finish(projectedPlayoffMatches(t)));
  assert.equal(projectedPlayoffMatches(t).length,0);
 });
+
+test('las semifinales por puntos cruzan al mejor con el peor de los ganadores de cuartos',()=>{
+ const t=tournament();
+ t.settings.playoffs={...t.settings.playoffs!,semifinalsByPoints:true};
+ const quarters=nextPlayoffMatches(t);
+ const ranking=standings(t,true);
+ const points=(id:string)=>ranking.find(team=>team.id===id)!.points;
+ const played=quarters.map((m,i)=>({...m,status:'finished' as const,published:true,
+  homeScore:i%2,awayScore:1-i%2}));
+ t.matches.push(...played);
+ const winners=ranking.filter(team=>played.some(m=>matchWinner(m)===team.id)).sort((a,b)=>b.points-a.points);
+ const semi=nextPlayoffMatches(t);
+ assert.deepEqual(semi.map(m=>[m.home,m.away]),[[winners[0].id,winners[3].id],[winners[1].id,winners[2].id]]);
+ assert.equal(points(semi[0].home),Math.max(...winners.map(team=>team.points)));
+ t.matches.push(...semi);
+ assert.doesNotThrow(()=>validatePlayoffs(t));
+});
