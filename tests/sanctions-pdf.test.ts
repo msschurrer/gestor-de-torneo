@@ -60,3 +60,18 @@ test('a manual player status overrides the PDF for the selected round only',asyn
  assert.equal(state(6),'Habilitado');
  assert.equal((await PDFDocument.load(await createSanctionsPdf(saved,5))).getPageCount(),1);
 });
+
+test('the team selection scopes cards and sanctions while keeping played fixtures for dismissals',async()=>{
+ const {filterDisciplineByTeams}=await import('../lib/sanctions');
+ const t=demoTournament(),m=t.matches[0];
+ const teams=t.entrants.filter(team=>[m.home,m.away].includes(team.id));
+ t.sanctions=teams.map(team=>({id:crypto.randomUUID(),teamId:team.id,playerId:team.players[0].id,
+  kind:'games',reason:'Suspensión',startRound:1,games:1,servedRounds:[],amount:0,paid:false,cancelled:false}));
+ const selection=new Set([teams[0].id,t.entrants.find(team=>!teams.includes(team))!.id]);
+ const filtered=filterDisciplineByTeams(t,selection);
+ assert.equal(filtered.entrants.length,2);
+ assert.equal(filtered.matches,t.matches);
+ assert.deepEqual(sanctionsReport(filtered).resolutions.map(row=>row.teamId),[teams[0].id]);
+ assert.equal(filterDisciplineByTeams(t,null),t);
+ assert.equal(sanctionsReport(filterDisciplineByTeams(t,new Set())).resolutions.length,0);
+});

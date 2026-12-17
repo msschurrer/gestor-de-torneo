@@ -69,6 +69,13 @@ export function withCompletedRounds(tournament: Tournament, sanction: Sanction):
  return {...sanction,servedRounds:[...completed].sort((a,b)=>a-b).slice(0,sanction.games)};
 }
 
+export function filterDisciplineByTeams(t:Tournament,teamIds:ReadonlySet<string>|null):Tournament{
+ if(teamIds===null)return t;
+ // Keep the full fixture for computing served suspensions and matchday labels.
+ return {...t,entrants:t.entrants.filter(team=>teamIds.has(team.id)),
+  sanctions:t.sanctions?.filter(sanction=>teamIds.has(sanction.teamId))};
+}
+
 export function disciplinaryTable(tournament: Tournament, includePendingMatches = false) {
  const cards = new Map<string,{yellow:number;red:number;secondYellow:number;expulsions:{id:string;round:number;type:'red'|'second_yellow'}[]}>();
  const sanctions = new Map<string,Sanction[]>();
