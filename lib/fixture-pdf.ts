@@ -42,7 +42,7 @@ async function renderFixturePdf(t:Tournament,playoffsOnly:boolean):Promise<Uint8
     const official=officialScore(m);
     const d=new Date(m.startsAt),score=m.status==='finished'?`${official.homeScore??'-'}-${official.awayScore??'-'}`:'vs';
     const penalties=m.status==='finished'&&m.homePenalties!=null&&m.awayPenalties!=null?` (pen. ${m.homePenalties}-${m.awayPenalties})`:'';
-    const values=[Number.isNaN(+d)?'--:--':timeFormat.format(d),m.kind==='playoff'?(playoffsOnly?'Cruce '+(index+1):'Cruce'):zone(m.group),`${teams.get(m.home)||'Equipo'} ${score} ${teams.get(m.away)||'Equipo'}${penalties}`,m.pitch||'A confirmar'];
+    const values=[Number.isNaN(+d)?'--:--':timeFormat.format(d),m.kind==='playoff'?(m.thirdPlace?'3.º puesto':matches.some(match=>match.thirdPlace)?'Final':playoffsOnly?'Cruce '+(index+1):'Cruce'):zone(m.group),`${teams.get(m.home)||'Equipo'} ${score} ${teams.get(m.away)||'Equipo'}${penalties}`,m.pitch||'A confirmar'];
     const cells=values.map((v,i)=>wrap(v,widths[i]-6,size));return {cells,height:Math.max(...cells.map(c=>c.length))*size*1.25+6};
    });
    const byes=matches.some(m=>m.kind==='playoff')?[]:t.entrants.filter(e=>!matches.some(m=>m.home===e.id||m.away===e.id));
