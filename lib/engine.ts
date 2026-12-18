@@ -31,7 +31,7 @@ export function pairings(entrants:Entrant[],s:Settings):Match[]{
 export function roundSlots(s:Settings,round:number,matches:Match[]):string[]{
  if(!s.autoSchedule)return s.slots;
  const day=s.roundCalendar?.find(d=>d.round===round);const start=day?.startTime||s.defaultStartTime||'19:00';
- const [h,min]=start.split(':').map(Number);const count=Math.max(1,Math.ceil(matches.filter(m=>m.round===round).length/s.pitches.length));
+ const [h,min]=start.split(':').map(Number);const dayMatches=matches.filter(m=>m.round===round);const count=dayMatches.some(m=>m.thirdPlace)?2:Math.max(1,Math.ceil(dayMatches.length/s.pitches.length));
  const step=s.duration+(s.halftime||0)+s.buffer;
  return Array.from({length:count},(_,i)=>{const total=h*60+min+i*step;return `${String(Math.floor(total/60)%24).padStart(2,'0')}:${String(total%60).padStart(2,'0')}`;});
 }
@@ -41,6 +41,7 @@ export function matchStart(s:Settings,round:number,slot:number,matches:Match[]):
 }
 // Improve the complete fixture after assigning courts and reserving each zone's start.
 function rotateTeamSlots(matches: Match[], settings: Settings) {
+ const podiumRounds=new Set(matches.filter(match=>match.thirdPlace).map(match=>match.round));
  const lastSlotByRound = new Map<number,number>();
  for (const match of matches) lastSlotByRound.set(match.round,Math.max(match.slot,lastSlotByRound.get(match.round) ?? 0));
  const byTeam = new Map<string, Match[]>();
@@ -50,7 +51,7 @@ function rotateTeamSlots(matches: Match[], settings: Settings) {
    if (!byTeam.has(team)) byTeam.set(team,[]);
    byTeam.get(team)!.push(match);
   }
-  if (match.locked || match.status==='finished') continue;
+  if (match.locked || match.status==='finished' || podiumRounds.has(match.round)) continue;
   const key = JSON.stringify([match.round,match.pitch,match.group]);
   if (!pools.has(key)) pools.set(key,[]);
   pools.get(key)!.push(match);
@@ -106,7 +107,14 @@ export function schedule(input:Match[],s:Settings):{matches:Match[];warnings:str
  const get=(id:string)=>{if(!history.has(id))history.set(id,{slots:[],pitches:{},last:-1,wasLast:false});return history.get(id)!;};
  for(const round of [...new Set(matches.map(m=>m.round))].sort((a,b)=>a-b)){
  const slots=roundSlots(s,round,matches),ms=matches.filter(m=>m.round===round),occupied=new Set<string>();
- const fixed=(m:Match)=>m.locked||m.status==='finished';
+ const podiumRound=ms.some(m=>m.thirdPlace);
+ if(podiumRound)for(const m of ms){
+  if(m.status==='finished'||m.locked)continue;
+  m.pitch=s.pitches[0];
+  m.slot=m.thirdPlace?0:1;
+  m.startsAt=matchStart(s,round,m.slot,matches);
+ }
+ const fixed=(m:Match)=>podiumRound||m.locked||m.status==='finished';
  for(const m of ms.filter(fixed)){if(!s.pitches.includes(m.pitch)||m.slot<0||m.slot>=slots.length)throw Error('Un partido bloqueado no tiene cancha u horario válido.');const key=`${m.pitch}:${m.slot}`;if(occupied.has(key))throw Error('Conflicto entre partidos bloqueados.');occupied.add(key);}
  const pending=ms.filter(m=>!fixed(m)).sort((a,b)=>{const urgency=(m:Match)=>[m.home,m.away].filter(id=>get(id).wasLast).length;return urgency(b)-urgency(a)||hash(a.id+s.seed)-hash(b.id+s.seed);});
  // Reserve the first turn for one match from each zone when courts allow it.

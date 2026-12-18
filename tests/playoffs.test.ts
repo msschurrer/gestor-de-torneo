@@ -75,3 +75,22 @@ test('las semifinales por puntos cruzan al mejor con el peor de los ganadores de
  t.matches.push(...semi);
  assert.doesNotThrow(()=>validatePlayoffs(t));
 });
+
+test('third place uses the semifinal losers and shares a closing round with the final',()=>{
+ const t=tournament();
+ t.settings.playoffs={...t.settings.playoffs!,thirdPlace:true};
+ t.matches.push(...finish(nextPlayoffMatches(t)));
+ const semis=finish(nextPlayoffMatches(t));
+ t.matches.push(...semis);
+ const [third,final]=nextPlayoffMatches(t);
+ assert.equal(third.thirdPlace,true);
+ assert.deepEqual([third.home,third.away],semis.map(m=>m.away));
+ assert.deepEqual([final.home,final.away],semis.map(m=>m.home));
+ assert.equal(third.round,final.round);
+ const day={round:third.round,date:'2026-12-17',startTime:'21:35'};
+ const settings={...t.settings,roundCalendar:[day]};
+ const scheduled=schedule([third,final],settings).matches;
+ assert.deepEqual(scheduled.map(m=>[m.pitch,m.slot]),[[settings.pitches[0],0],[settings.pitches[0],1]]);
+ assert.doesNotThrow(()=>validatePlayoffs({...t,matches:[...t.matches,...scheduled]}));
+ assert.throws(()=>nextPlayoffMatches({...t,matches:[...t.matches,...finish(scheduled)]}),/final ya está generada/);
+});
